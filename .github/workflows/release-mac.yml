@@ -1,0 +1,57 @@
+# Builds, notarizes and uploads a draft of the Mac app. It lives in the public releases repository (updates.json) as
+# .github/workflows/release-mac.yml; this is the copy to edit (docs/mac-release.md, part 7).
+# Its logs are public, so the build's own output is kept out of them.
+name: Release Mac app
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of the source to build
+        default: main
+        required: true
+      dry_run:
+        description: Build and notarize, but upload nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: release-mac
+
+jobs:
+  release:
+    runs-on: macos-latest
+    # Its secrets open only after a reviewer approves the run.
+    environment: release
+    # Apple's notary service can take a while.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: hislordshipprof/thoughfulAssistant
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+      # Packages install before any signing secret is in reach.
+      - name: Install
+        run: npm ci --silent
+      - name: Fetch OCR data
+        run: node scripts/fetch-ocr-data.cjs
+      - name: Build, notarize and upload
+        run: bash scripts/release-ci.sh
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICATE_P12: ${{ secrets.CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+          APP_PROFILE: ${{ secrets.APP_PROFILE }}
+          CAMERA_PROFILE: ${{ secrets.CAMERA_PROFILE }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
